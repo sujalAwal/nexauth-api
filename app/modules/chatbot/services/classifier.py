@@ -90,6 +90,12 @@ class ChitchatClassifier:
             )
             return False
 
+        if q.rstrip().endswith("?"):
+            logger.debug(
+                "chitchat_reject: trailing_qmark msg='%s'", q[:60],
+            )
+            return False
+
         if self._regex is not None and self._regex.match(q):
             logger.debug("chitchat_accept: regex_match msg='%s'", q[:60])
             return True

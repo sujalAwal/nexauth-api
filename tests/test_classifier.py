@@ -156,13 +156,14 @@ class TestChitchatClassifier:
 
     def test_exact_80_chars_boundary(self, classifier):
         """Test boundary at exactly CHITCHAT_MAX_LENGTH characters."""
-        # 80 chars exactly
-        msg_80 = "a" * 80
-        assert classifier.is_chitchat(msg_80) is True  # should be chitchat (short + no keywords)
+        # CHITCHAT_MAX_LENGTH is 20, test at boundary
+        # 20 chars exactly
+        msg_20 = "a" * 20
+        assert classifier.is_chitchat(msg_20) is True  # should be chitchat (short + no keywords)
 
-        # 81 chars
-        msg_81 = "a" * 81
-        assert classifier.is_chitchat(msg_81) is False  # should NOT be chitchat (too long)
+        # 21 chars
+        msg_21 = "a" * 21
+        assert classifier.is_chitchat(msg_21) is False  # should NOT be chitchat (too long)
 
     # ==================== Edge Cases ====================
 

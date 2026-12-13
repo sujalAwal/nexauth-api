@@ -82,6 +82,7 @@ class BrandService:
             search=search,
             order_by=order_by,
             sort_order=sort_order,
+            status=True,
         )
 
         result = await self.query_handler.execute_paginated_query(

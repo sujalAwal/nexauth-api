@@ -1,4 +1,4 @@
-FROM python:3.11-slim-bookworm
+FROM python:3.13-slim-bookworm
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -7,33 +7,22 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Install system dependencies for document processing
+# Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    # PDF processing
     poppler-utils \
-    # For building some Python packages
     build-essential \
-    # curl for healthcheck
+    unixodbc-dev \
     curl \
     vim \
-    # Clean up
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create non-root user for security
-# UID/GID default to 1000 to match typical host users; override at build time if needed
-ARG UID=1000
-ARG GID=1000
-RUN groupadd -g ${GID} chatbot && useradd -u ${UID} -g chatbot -d /app -m chatbot
-
-# Set working directory
-WORKDIR /app
-
-# Copy requirements first (better layer caching)
-COPY requirements.txt .
+  && apt-get clean \
+  && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Create non-root user
+RUN groupadd -g 1000 chatbot && useradd -u 1000 -g chatbot -d /app -m chatbot
 
 # Copy application code
 COPY --chown=chatbot:chatbot . .
@@ -48,5 +37,5 @@ USER chatbot
 # Expose port
 EXPOSE 8010
 
-# Default command (can be overridden in compose)
+# Default command
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8010"]
