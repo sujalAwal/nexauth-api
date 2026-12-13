@@ -37,3 +37,33 @@ class TenantDetailResponse(TenantResponse):
 class TenantCollectionResponse(BaseModel):
     """Schema for tenant collection response"""
     data: Optional[list[TenantResponse]] = None
+
+
+class TenantRootUserResponse(BaseModel):
+    """Root tenant user created together with the tenant."""
+
+    id: UUID
+    email: str
+    name: str
+
+    class Config:
+        from_attributes = True
+
+
+class TenantRoleAssignmentResponse(BaseModel):
+    """Prominent role assigned to the root user at tenant creation."""
+
+    id: UUID
+    name: str
+    slug: str
+
+    class Config:
+        from_attributes = True
+
+
+class TenantCreateResponse(BaseModel):
+    """Tenant + root user + role assignment created in one transaction."""
+
+    tenant: TenantDetailResponse
+    root_user: TenantRootUserResponse
+    role: TenantRoleAssignmentResponse

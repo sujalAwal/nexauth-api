@@ -27,6 +27,14 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 22
 
+    # Tenant root-user email verification (OTP + signed token flow)
+    # Single role slug (e.g. "root") assigned to every new tenant root user.
+    # Must match an ACTIVE global role (tenant_service_id IS NULL) in `roles`.
+    PROMINENT_TENANT_ROLE: str
+    ROOT_VERIFICATION_OTP_EXPIRE_MINUTES: int = 10
+    ROOT_VERIFICATION_MAX_ATTEMPTS: int = 5
+    ROOT_VERIFICATION_TOKEN_EXPIRE_MINUTES: int = 30
+
     # Email
     MAIL_USERNAME: str
     MAIL_PASSWORD: str
@@ -57,12 +65,10 @@ class Settings(BaseSettings):
     CONTEXT_RESERVE_TOKENS: int = 1024
     CONTEXT_HISTORY_MESSAGES: int = 10
 
-    # Sync file-size window (MB). Files outside [min, max] are kept in the
-    # sharepoints catalog but excluded from embedding/sync.
-    SYNC_MIN_FILE_SIZE_MB: float = 0
-    SYNC_MAX_FILE_SIZE_MB: float = 100.0
-    # Sync runs at most this many files per batch before persisting.
-    SYNC_BATCH_SIZE: int = 50
+    # Chitchat classification
+    CHITCHAT_MAX_LENGTH: int = 20          # Hard character cap above which retrieval is never skipped
+    CHITCHAT_MAX_WORDS: int = 5           # Word count threshold for "short message"
+    CHITCHAT_ENABLED: bool = True          # Kill switch to disable the classifier entirely
 
     @property
     def sync_min_file_size_bytes(self) -> int:

@@ -4,6 +4,11 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 from app.core.config import settings
 from urllib.parse import quote_plus
 
+# Register the global soft-delete filter listener (app/utils/soft_delete.py).
+# Importing this module registers the Session "do_orm_execute" event that
+# automatically excludes soft-deleted rows from every SELECT.
+from app.utils import soft_delete  # noqa: F401, E402
+
 # ── Single declarative Base for ALL models ───────────────────────────────────
 # IMPORTANT: Must be declared ONCE at module level, outside any conditional.
 # Every model in every module imports this Base. If it were declared inside

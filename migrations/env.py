@@ -18,12 +18,19 @@ from app.modules.categories.models.category import Category
 from app.modules.products.models.product import Product
 from app.modules.email_templates.models.email_template import EmailTemplate
 from app.modules.tenant.models.tenant import Tenant
+from app.modules.tenant.models.tenant_root_verification import TenantRootVerification
+from app.modules.tenant.models.tenant_user_role import TenantUserRole
 from app.modules.tenant_services.models.tenant_service import TenantService
 from app.modules.master_data.models.master_data import MasterData
 from app.modules.master_data_items.models.master_data_items import MasterDataItem
 from app.modules.chatbot.models.chatbot import Document, DocumentChunk , Conversation , Message , ChatFeedback   
+from app.modules.chatbot.models.chitchat_pattern import ChitchatPattern
 from app.modules.chatbot.models.sharepoint import Sharepoint
 from app.modules.department.models.department import Department, DepartmentSharepointLink, DepartmentPermission
+from app.modules.roles.models.role import Role, RoleHasModule
+from app.modules.modules.models.module import Module
+from app.modules.permissions.models.permission import Permission
+from app.modules.tenant_services.models.tenant_service import TenantService, TenantServiceHasModule
 
 target_metadata = Base.metadata
 

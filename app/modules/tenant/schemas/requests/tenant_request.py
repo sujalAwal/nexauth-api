@@ -5,8 +5,38 @@ from app.utils.enums.plan_tier import PlanTier
 from app.utils.enums.industry import Industry
 
 
+class RootUserCreateRequest(BaseModel):
+    """Minimal fields for the tenant root user created with the tenant."""
+
+    first_name: str = Field(..., min_length=1, max_length=50)
+    last_name: str = Field(..., min_length=1, max_length=50)
+    email: EmailStr = Field(description="Must match the verified OTP email")
+    password: str = Field(
+        ..., description="Root password (min 8 chars, must contain letter and digit)"
+    )
+    country_code: Optional[str] = Field(
+        None, max_length=5, description="Dialing prefix, e.g. +977"
+    )
+    phone_number: Optional[str] = Field(None, max_length=20)
+
+    @field_validator("password")
+    def validate_password(cls, value: str) -> str:
+        if len(value) < 8:
+            raise ValueError("Password must be at least 8 characters long")
+        if not any(char.isdigit() for char in value):
+            raise ValueError("Password must contain at least one digit")
+        if not any(char.isalpha() for char in value):
+            raise ValueError("Password must contain at least one letter")
+        return value
+
+
 class TenantCreateRequest(BaseModel):
-    """Schema for creating a new tenant - code and slug are auto-generated"""
+    """Schema for creating a new tenant - code and slug are auto-generated.
+
+    Every tenant MUST be created with a verified root user: `root_user`
+    carries the root account fields and `verification_token` is the signed
+    JWT issued by the verify-code endpoint for `root_user.email`.
+    """
     model_config = ConfigDict(use_enum_values=True)
 
     name: str = Field(..., min_length=1, max_length=255, description="Unique tenant name")
@@ -18,6 +48,12 @@ class TenantCreateRequest(BaseModel):
         None,
         max_length=255,
         description="Optional tenant domain/URL (e.g. https://acme.example.com)",
+    )
+    root_user: RootUserCreateRequest = Field(
+        description="Root user account (email must be pre-verified via OTP)"
+    )
+    verification_token: str = Field(
+        description="Signed JWT from the verify-code endpoint for root_user.email"
     )
 
     @field_validator("name")

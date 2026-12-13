@@ -55,3 +55,4 @@ redis
 
 #Auth
 authlib
+PyJWT==2.10.1

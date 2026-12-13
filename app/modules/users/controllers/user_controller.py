@@ -12,7 +12,10 @@ from app.schemas.request import ListRequestFilters
 from app.schemas.response import ApiResponse
 from app.core.config import settings
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema
+import logging
+from fastapi import HTTPException
 
+logger = logging.getLogger(__name__)
 
 user_router = APIRouter()
 
@@ -24,10 +27,7 @@ email_config = ConnectionConfig(
     MAIL_PORT=settings.MAIL_PORT,
     MAIL_SERVER=settings.MAIL_SERVER,
     MAIL_STARTTLS=settings.MAIL_STARTTLS,
-    MAIL_SSL_TLS=settings.MAIL_SSL_TLS,
-    USE_CREDENTIALS=settings.USE_CREDENTIALS,
-    VALIDATE_CERTS=settings.VALIDATE_CERTS,
-    TEMPLATE_FOLDER=None,
+    MAIL_SSL_TLS=settings.MAIL_SSL_TLS
 )
 
 
@@ -105,19 +105,10 @@ async def create_user(
             data=user_response,
         )
     except ValueError as e:
-        return ApiResponse(
-            success=False,
-            message=str(e),
-            errors={"validation": str(e)},
-            data=None,
-        )
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
-        return ApiResponse(
-            success=False,
-            message="Failed to create user",
-            errors={"error": str(e)},
-            data=None,
-        )
+        logger.exception("Failed to create user")  # full traceback in logs
+        raise HTTPException(status_code=500, detail="Failed to create user")
 
 
 @user_router.put(

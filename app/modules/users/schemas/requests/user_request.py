@@ -1,5 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional
+from uuid import UUID
 
 
 class UserRequest(BaseModel):
@@ -17,6 +18,8 @@ class UserRequest(BaseModel):
     postal_code: Optional[str] = Field(None, description="User's postal code")
     address: Optional[str] = Field(None, description="User's full address")
     phone_number: Optional[str] = Field(None, description="User's phone number")
+    tenant_id :Optional[UUID] = Field(None , description= "Tenants Foreign ID")
+    tenant_service_id : Optional[UUID] = Field(None, description= "Tenants Service Foreign ID")
 
 
 class UserCreateRequest(UserRequest):

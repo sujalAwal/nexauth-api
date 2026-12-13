@@ -4,10 +4,12 @@ from app.modules.chatbot.models.chatbot import (
     DocumentChunk,
     Message,
 )
+from app.modules.chatbot.models.chitchat_pattern import ChitchatPattern
 
 __all__ = [
     "Conversation",
     "Document",
     "DocumentChunk",
     "Message",
+    "ChitchatPattern",
 ]

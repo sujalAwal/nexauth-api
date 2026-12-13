@@ -8,7 +8,7 @@ from app.utils.enums.industry import Industry
 from app.database import Base
 from app.utils.models.mixin.soft_delete import SoftDeleteMixin
 from sqlalchemy.orm import Mapped, mapped_column
-
+from sqlalchemy.orm import relationship
 
 class Tenant(Base, SoftDeleteMixin):
     __tablename__ = "tenants"
@@ -65,3 +65,6 @@ class Tenant(Base, SoftDeleteMixin):
     created_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
     updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
     deleted_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    
+    tenant_users = relationship("TenantUser",  back_populates="tenant")
+    

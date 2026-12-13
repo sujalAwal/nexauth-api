@@ -46,7 +46,7 @@ RUN mkdir -p /app/logs /app/documents && \
 USER chatbot
 
 # Expose port
-EXPOSE 8000
+EXPOSE 8010
 
 # Default command (can be overridden in compose)
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8010"]

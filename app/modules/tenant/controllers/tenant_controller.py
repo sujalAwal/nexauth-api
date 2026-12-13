@@ -10,6 +10,7 @@ from app.modules.tenant.schemas.requests.tenant_request import (
 )
 from app.modules.tenant.schemas.response.tenant_response import (
     TenantCollectionResponse,
+    TenantCreateResponse,
     TenantResponse,
     TenantDetailResponse,
 )
@@ -23,24 +24,32 @@ from app.schemas.response import ApiResponse
 tenant_router   = APIRouter()
 
 
-@tenant_router.post("", response_model=ApiResponse[TenantResponse], status_code=status.HTTP_201_CREATED)
+@tenant_router.post("", response_model=ApiResponse[TenantCreateResponse], status_code=status.HTTP_201_CREATED)
 async def create_tenant(
     request: TenantCreateRequest,
     db: AsyncSession = Depends(get_db),
     # TODO: Add current_user parameter when auth dependency is available
 ) -> dict:
-    """Create a new tenant"""
+    """Create a new tenant with its verified root user and prominent role"""
     try:
         service = TenantService(db)
         # TODO: Pass current_user when auth is implemented
-        tenant = await service.create_tenant(request)
+        result = await service.create_tenant(request)
         return ApiResponse(
             success=True,
             message="Tenant created successfully",
-            data=tenant
+            data=result
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        message = str(e)
+        if message.startswith("Prominent role"):
+            # Server misconfiguration (missing seed role), not a client error
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=message
+            )
+        if "not found" in message.lower():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
