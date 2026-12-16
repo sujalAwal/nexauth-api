@@ -34,3 +34,16 @@ typing-extensions==4.15.0
 typing-inspection==0.4.2
 wrapt==2.1.2
 urllib3==2.8.0
+uuid7==0.1.0
+opencv-python-headless
+python-multipart
+# --- OCR pipeline (see readme_modules/ocr_module.md) ---
+pymupdf>=1.24            # digital-PDF text layer + rasterisation (import name: pymupdf/fitz)
+pillow>=10.0
+rapidocr-onnxruntime    # PP-OCR models on ONNX: CPU-only, ~50MB, no paddle runtime
+nepali-datetime         # Bikram Sambat <-> AD conversion for bill dates
+# Optional, heavier (~500MB): the Paddle runtime + PaddleOCR itself. The
+# recognizer prefers Paddle when importable and silently falls back to
+# RapidOCR, so uncommenting these is all that is needed to switch engines.
+# paddlepaddle>=3.0
+# paddleocr>=2.7

@@ -19,6 +19,7 @@ from app.modules.tenant_services.controllers.tenant_service_controller import te
 from app.modules.roles.controllers.role_controller import role_router
 from app.modules.modules.controllers.module_controller import module_router
 from app.modules.permissions.controllers.permission_controller import permission_router
+from app.modules.ocr.controllers.ocr_controller import ocr_router
 
 api = APIRouter()
 
@@ -43,3 +44,5 @@ api.include_router(tenant_service_router, prefix="/tenant-services", tags=["tena
 api.include_router(role_router, prefix="/roles", tags=["roles"])
 api.include_router(module_router, prefix="/modules", tags=["modules"])
 api.include_router(permission_router, prefix="/permissions", tags=["permissions"])
+# NEW: OCR module router
+api.include_router( ocr_router,prefix="/ocr",tags=["ocr"],)

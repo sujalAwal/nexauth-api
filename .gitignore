@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# OCR uploaded originals (runtime data)
+documents/ocr/

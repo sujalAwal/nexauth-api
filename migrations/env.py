@@ -31,6 +31,7 @@ from app.modules.roles.models.role import Role, RoleHasModule
 from app.modules.modules.models.module import Module
 from app.modules.permissions.models.permission import Permission
 from app.modules.tenant_services.models.tenant_service import TenantService, TenantServiceHasModule
+from app.modules.ocr.models.ocr_models import OcrProfile, OcrResult , OcrJob
 
 target_metadata = Base.metadata
 

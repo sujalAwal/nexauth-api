@@ -1,3 +1,4 @@
+from pathlib import Path
 from pydantic import  EmailStr
 from pydantic_settings import BaseSettings
 
@@ -91,6 +92,29 @@ class Settings(BaseSettings):
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com/v1"
 
+    # ── OCR pipeline ─────────────────────────────────────────────────────────
+    # Engine selection: "auto" (paddle -> rapidocr -> tesseract), or force one.
+    OCR_ENGINE: str = "auto"
+    OCR_LANG: str = "en"                 # English-only for now (see ocr_module.md)
+    OCR_DPI: int = 300                   # rasterization DPI for scanned PDF pages
+    OCR_MAX_PAGES: int = 10              # per document; extra pages are dropped
+    OCR_MAX_FILES: int = 20              # per batch request
+    OCR_MAX_FILE_MB: int = 25            # per file
+    OCR_SYNC_MAX_FILES: int = 5          # above this, sync mode degrades to async
+    # Storage root for uploaded originals. Empty -> DOCUMENTS_PATH/ocr
+    OCR_STORAGE_PATH: str = ""
+    # Extraction behaviour
+    OCR_NORMALIZE_DEVANAGARI: bool = False  # ०-९ -> 0-9 (enable when ne OCR lands)
+    OCR_CONFIDENCE_THRESHOLD: float = 0.70  # below this a field needs review
+    OCR_AUTO_ACCEPT: bool = False           # False = everything starts needs_review
+    OCR_EXPORT_FIXTURES: bool = False       # append human corrections to fixtures
+    # Local LLM (ollama on the docker host) — structuring only, never arithmetic
+    OCR_LLM_ENABLED: bool = False
+    OCR_LLM_MIN_CONFIDENCE: float = 0.60    # only fields below this go to the LLM
+    OLLAMA_BASE_URL: str = "http://host.docker.internal:11434"
+    OLLAMA_MODEL: str = "qwen2.5:3b"
+    OLLAMA_TIMEOUT_SECONDS: int = 60
+
     # Embeddings
     EMBEDDING_PROVIDER: str = "openai"
     EMBEDDING_BASE_URL: str = "https://api.openai.com/v1"
@@ -106,7 +130,7 @@ class Settings(BaseSettings):
     AZURE_TENANT_ID: str = ""
 
     class Config:
-        env_file = ".env"
+        env_file = str(Path(__file__).resolve().parent.parent.parent / ".env")
     
     @property
     def cors_public_origins(self) -> list:

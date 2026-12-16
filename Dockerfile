@@ -17,15 +17,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
+# Install Python dependencies.
+# rapidocr-onnxruntime pulls opencv-python (needs libGL); the headless variant
+# is already installed, so drop the GUI build to keep the image slim.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+  && (pip uninstall -y opencv-python || true)
 
 # Create non-root user
 RUN groupadd -g 1000 chatbot && useradd -u 1000 -g chatbot -d /app -m chatbot
 
 # Copy application code
+WORKDIR /app
 COPY --chown=chatbot:chatbot . .
+
 
 # Create necessary directories
 RUN mkdir -p /app/logs /app/documents && \
