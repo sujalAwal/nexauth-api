@@ -45,5 +45,6 @@ nepali-datetime         # Bikram Sambat <-> AD conversion for bill dates
 # Optional, heavier (~500MB): the Paddle runtime + PaddleOCR itself. The
 # recognizer prefers Paddle when importable and silently falls back to
 # RapidOCR, so uncommenting these is all that is needed to switch engines.
-# paddlepaddle>=3.0
-# paddleocr>=2.7
+paddlepaddle>=3.0
+paddleocr>=2.7
+msal

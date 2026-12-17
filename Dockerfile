@@ -12,6 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     poppler-utils \
     build-essential \
     unixodbc-dev \
+        libgl1 \
+    libglib2.0-0 \
     curl \
     vim \
   && apt-get clean \
@@ -21,8 +23,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # rapidocr-onnxruntime pulls opencv-python (needs libGL); the headless variant
 # is already installed, so drop the GUI build to keep the image slim.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
-  && (pip uninstall -y opencv-python || true)
+RUN pip install -r requirements.txt \
+  && V=$(python -c "from importlib.metadata import version; print(version('opencv-contrib-python'))") \
+  && pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python opencv-contrib-python-headless \
+  && pip install --no-deps "opencv-contrib-python==$V" \
+  && python -c "import cv2; cv2.imdecode; print(cv2.__version__)"
 
 # Create non-root user
 RUN groupadd -g 1000 chatbot && useradd -u 1000 -g chatbot -d /app -m chatbot

@@ -119,6 +119,7 @@ FIELD_ANCHORS: dict[str, list[str]] = {
         r"\binvoice\s*(?:no\.?|number)\b",
         r"\breceipt\s*(?:no\.?|number)\b",
         r"\binv\.?\s*no\b",
+        r"\breceipt\s*(?:no\.?|number)\b",
         r"\bref(?:erence)?\.?\s*no\b",
     ],
     "bill_date_bs": [
@@ -131,6 +132,7 @@ FIELD_ANCHORS: dict[str, list[str]] = {
         r"\bdate\s*\(?\s*a\.?d\.?\s*\)?",
         r"\b(?:bill|invoice|receipt)\s*date\b",
         r"\bdate\s*of\s*(?:bill|invoice)\b",
+         r"\bdate\s*/?\s*time\b",
     ],
     "bill_time": [r"\btime\b"],
     # ---- patient ----
@@ -140,6 +142,7 @@ FIELD_ANCHORS: dict[str, list[str]] = {
         r"\bpt\.?\s*name\b",
         # bare "patient" only when it is not the start of another label
         r"\bpatie\s*nt\b(?!\s*(?:type|id|no|code|category|name|sex|age|address|contact))",
+        r"\bname\b(?!\s*(?:of|:?\s*doctor|:?\s*patient))"
     ],
     "patient_id": [
         r"\bhospital\s*(?:no\.?|number|id)\b",
@@ -148,6 +151,7 @@ FIELD_ANCHORS: dict[str, list[str]] = {
         r"\bmr\.?\s*(?:no\.?|number)\b",
         r"\b(?:ipd|opd)\s*(?:no\.?|number)\b",
         r"\breg\.?\s*no\b",
+        r"\b(?:ipd|opd)\s*(?:no\.?|number)\b"
     ],
     "age_sex_raw": [
         r"\bage\s*/\s*sex\b",

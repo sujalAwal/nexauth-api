@@ -64,7 +64,7 @@ def upgrade() -> None:
     sa.Column('source_file', sa.String(length=500), nullable=False),
     sa.Column('entity_type', sa.String(length=100), nullable=False),
     sa.Column('tenant_service_id', sa.UUID(), nullable=True),
-    sa.Column('status', sa.Enum('pending', 'processing', 'completed', 'failed', name='ocr_job_status', native_enum=False, create_constraint=True, length=50), nullable=False),
+    sa.Column('status', sa.Enum('pending', 'processing', 'completed', 'failed' , 'running', name='ocr_job_status', native_enum=False, create_constraint=True, length=50), nullable=False),
     sa.Column('progress', sa.Integer(), nullable=False),
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('result_id', sa.UUID(), nullable=True),

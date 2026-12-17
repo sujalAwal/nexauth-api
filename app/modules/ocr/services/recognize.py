@@ -250,7 +250,7 @@ def _get_paddle() -> Any:
 
         major = _detect_paddle_major(paddleocr)
         if major >= 3:
-            engine = paddleocr.PaddleOCR(lang=settings.OCR_LANG, use_textline_orientation=True)
+            engine = paddleocr.PaddleOCR(lang=settings.OCR_LANG, use_textline_orientation=True,enable_mkldnn=False)
         else:  # 2.x
             engine = paddleocr.PaddleOCR(
                 use_angle_cls=True, lang=settings.OCR_LANG, show_log=False, use_gpu=False
