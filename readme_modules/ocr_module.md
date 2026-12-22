@@ -280,8 +280,11 @@ All settings live in `app/core/config.py` and are overridable in `.env`:
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `OCR_ENGINE` | `auto` | `auto` \| `paddle` \| `rapidocr` \| `tesseract` |
+| `OCR_ENGINE` | `auto` | `auto` \| `paddle` \| `rapidocr` \| `tesseract` \| `remote` |
 | `OCR_LANG` | `en` | `en` now; `ne`/`hi` once Devanagari is enabled |
+| `OCR_REMOTE_URL` | `""` | Remote OCR service base URL; required for `OCR_ENGINE=remote` |
+| `OCR_REMOTE_TOKEN` | `""` | Bearer token shared with the remote OCR service |
+| `OCR_REMOTE_TIMEOUT_SECONDS` | `180` | HTTP timeout for upload and remote inference |
 | `OCR_DPI` | `300` | Rasterisation DPI |
 | `OCR_MAX_PAGES` | `10` | Pages OCR'd per PDF |
 | `OCR_MAX_FILES` | `20` | Files per request |
@@ -302,6 +305,14 @@ Storage:
 | Setting | Default | Purpose |
 |---|---|---|
 | `OCR_STORAGE_PATH` | `""` | Empty ⇒ `$DOCUMENTS_PATH/ocr` (i.e. `documents/ocr`) |
+
+For remote PaddleOCR, set `OCR_ENGINE=remote`, `OCR_REMOTE_URL` to the public
+base URL exposed by the Kaggle service, and `OCR_REMOTE_TOKEN` to the same
+secret configured in Kaggle. The app sends one PNG per scanned page (or image)
+to `POST /v1/ocr` with `lang` and expects `{"tokens": [{"text", "bbox", "conf"}]}`.
+Bounding boxes must be in pixels relative to the submitted image. Digital PDF
+text extraction and the remaining extraction/validation pipeline stay local;
+PDF pages are rasterized locally before being sent to Kaggle.
 
 Key layout: `{root}/{yyyy}/{mm}/{document_id}/original.{ext}`.
 `LocalDocumentStore` rejects keys escaping the root (path-traversal guard) and

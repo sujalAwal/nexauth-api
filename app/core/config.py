@@ -93,9 +93,13 @@ class Settings(BaseSettings):
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com/v1"
 
     # ── OCR pipeline ─────────────────────────────────────────────────────────
-    # Engine selection: "auto" (paddle -> rapidocr -> tesseract), or force one.
+    # Engine selection: "auto" (paddle -> rapidocr -> tesseract), or force one
+    # of paddle, rapidocr, tesseract, or remote.
     OCR_ENGINE: str = "auto"
     OCR_LANG: str = "en"                 # English-only for now (see ocr_module.md)
+    OCR_REMOTE_URL: str = ""              # Public base URL of the remote OCR service
+    OCR_REMOTE_TOKEN: str = ""            # Shared bearer token for the remote OCR service
+    OCR_REMOTE_TIMEOUT_SECONDS: int = 180  # Includes upload and inference time
     OCR_DPI: int = 300                   # rasterization DPI for scanned PDF pages
     OCR_MAX_PAGES: int = 10              # per document; extra pages are dropped
     OCR_MAX_FILES: int = 20              # per batch request

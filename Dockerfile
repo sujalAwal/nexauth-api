@@ -17,12 +17,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies.
-# rapidocr-onnxruntime pulls opencv-python (needs libGL); the headless variant
-# is already installed, so drop the GUI build to keep the image slim.
+
+# rapidocr-onnxruntime pulls opencv-python (needs libGL). Both variants share
+# the cv2/ folder, so remove both and then reinstall only the headless one.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
-  && (pip uninstall -y opencv-python || true)
+RUN pip install -r requirements.txt \
+  && pip uninstall -y opencv-python opencv-python-headless \
+  && pip install --no-deps --force-reinstall "$(grep -i '^opencv-python-headless' requirements.txt)" \
+  && python -c "import cv2; print(cv2.__version__); cv2.imdecode"
+
 
 # Create non-root user
 RUN groupadd -g 1000 chatbot && useradd -u 1000 -g chatbot -d /app -m chatbot

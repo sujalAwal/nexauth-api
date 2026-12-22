@@ -138,6 +138,9 @@ FIELD_ANCHORS: dict[str, list[str]] = {
         r"\bpatie\s*nt\s*(?:'s)?\s*name\b",
         r"\bname\s*of\s*(?:the\s*)?patie\s*nt\b",
         r"\bpt\.?\s*name\b",
+        # Some bills use only "Name" as the patient label. Anchor it to the
+        # start of the OCR line so labels like "Hospital Name" don't match.
+        r"^\s*name\b",
         # bare "patient" only when it is not the start of another label
         r"\bpatie\s*nt\b(?!\s*(?:type|id|no|code|category|name|sex|age|address|contact))",
     ],

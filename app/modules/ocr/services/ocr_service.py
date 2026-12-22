@@ -488,7 +488,7 @@ class OcrService:
     ) -> None:
         await self.job_repo.update_status(job_id, OcrJobStatus.RUNNING.value, 5, stage="recognize")
 
-        # Recognition is CPU-bound: keep it off the event loop.
+        # Recognition may be CPU-bound or perform remote I/O; keep it off the event loop.
         try:
             recognition = await anyio.to_thread.run_sync(recognize, data)
         except ValueError as exc:

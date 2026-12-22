@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import cv2
+import httpx
 import numpy as np
 
 from app.core.config import settings
@@ -344,6 +345,76 @@ def _run_tesseract(img: np.ndarray) -> list[Token]:
     return tokens
 
 
+def _get_remote_client() -> httpx.Client:
+    """Build the synchronous HTTP client used by the remote OCR adapter."""
+    base_url = settings.OCR_REMOTE_URL.strip().rstrip("/")
+    token = settings.OCR_REMOTE_TOKEN.strip()
+    if not base_url:
+        raise ValueError("OCR_REMOTE_URL must be set when OCR_ENGINE=remote")
+    if not token:
+        raise ValueError("OCR_REMOTE_TOKEN must be set when OCR_ENGINE=remote")
+
+    return httpx.Client(
+        base_url=base_url,
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=httpx.Timeout(settings.OCR_REMOTE_TIMEOUT_SECONDS),
+        follow_redirects=True,
+    )
+
+
+def _run_remote(img: np.ndarray) -> list[Token]:
+    """Send one image to the remote OCR service and normalize its tokens.
+
+    The service contract uses pixel-space ``bbox`` values in the coordinate
+    system of the submitted image, matching the local OCR engine adapters.
+    """
+    ok, encoded = cv2.imencode(".png", img)
+    if not ok:
+        raise ValueError("Unable to encode image for remote OCR")
+
+    with _get_remote_client() as client:
+        response = client.post(
+            "/v1/ocr",
+            files={"file": ("page.png", encoded.tobytes(), "image/png")},
+            data={"lang": settings.OCR_LANG},
+        )
+        logger.info(
+            "Remote OCR response received: status=%d elapsed_ms=%.1f response_bytes=%d",
+            response.status_code,
+            response.elapsed.total_seconds() * 1000,
+            len(response.content),
+        )
+        response.raise_for_status()
+        payload = response.json()
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("tokens"), list):
+        logger.warning(
+            "Remote OCR returned an invalid response: status=%d response_type=%s",
+            response.status_code,
+            type(payload).__name__,
+        )
+        raise ValueError("Remote OCR response must contain a 'tokens' list")
+
+    logger.debug("Remote OCR response parsed: token_count=%d", len(payload["tokens"]))
+    tokens: list[Token] = []
+    for item in payload["tokens"]:
+        if not isinstance(item, dict):
+            raise ValueError("Remote OCR token entries must be objects")
+        text = str(item.get("text", ""))
+        bbox = item.get("bbox")
+        if not text.strip() or not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
+            continue
+        tokens.append(
+            Token(
+                text=text,
+                bbox=[float(value) for value in bbox],
+                conf=float(item.get("conf", 0.0)),
+                source="ocr",
+            )
+        )
+    return tokens
+
+
 def _ocr_image(img: np.ndarray) -> tuple[list[Token], str]:
     """Try engines in order; return tokens + engine name that produced them."""
     order = ["paddle", "rapidocr", "tesseract"]
@@ -354,7 +425,9 @@ def _ocr_image(img: np.ndarray) -> tuple[list[Token], str]:
     errors: list[str] = []
     for name in order:
         try:
-            if name == "paddle":
+            if name == "remote":
+                tokens = _run_remote(img)
+            elif name == "paddle":
                 tokens = _run_paddle(img)
             elif name == "rapidocr":
                 tokens = _run_rapidocr(img)
@@ -370,6 +443,8 @@ def _ocr_image(img: np.ndarray) -> tuple[list[Token], str]:
         except Exception as exc:  # engine crash must not kill the document
             logger.warning("OCR engine %s failed: %s", name, exc)
             errors.append(f"{name}: {type(exc).__name__}")
+            if name == "remote" and forced == "remote":
+                raise ValueError(f"Remote OCR request failed: {exc}") from exc
     logger.warning("All OCR engines failed: %s", "; ".join(errors))
     return [], "none"
 

@@ -41,6 +41,10 @@ services:
       dockerfile: Dockerfile
     container_name: chatbot-api
     restart: unless-stopped
+    # Pass application settings (including OCR_REMOTE_*) into the container.
+    # Keep Kaggle credentials in the local .env file; do not commit that file.
+    env_file:
+      - .env
     ports:
       - "8010:8010"
     volumes:
