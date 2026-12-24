@@ -15,6 +15,7 @@ re-extract without paying for OCR again.
 from __future__ import annotations
 
 import io
+import json
 import logging
 import threading
 import time
@@ -374,9 +375,60 @@ def _run_remote(img: np.ndarray) -> list[Token]:
 
     with _get_remote_client() as client:
         response = client.post(
-            "/v1/ocr",
+            "/v1/extract",
             files={"file": ("page.png", encoded.tobytes(), "image/png")},
-            data={"lang": settings.OCR_LANG},
+                        data={
+                                "lang": settings.OCR_LANG,
+                                "fields": json.dumps(
+                                        {
+                                                "document_type": "string or null",
+                                                "facility": {
+                                                        "name": "string or null",
+                                                        "address": "string or null",
+                                                        "phone": "string or null",
+                                                        "pan_vat_registration": "string or null",
+                                                        "other_header_text": "string or null",
+                                                },
+                                                "bill": {
+                                                        "number": "string or null",
+                                                        "date": "string as written or null",
+                                                        "date_bs": "string or null",
+                                                        "time": "string or null",
+                                                        "encounter_or_patient_id": "string or null",
+                                                        "claim_or_insurance_ref": "string or null",
+                                                        "payment_mode": "string or null",
+                                                },
+                                                "patient": {
+                                                        "name": "string or null",
+                                                        "age": "string or null",
+                                                        "sex": "string or null",
+                                                        "age_sex_combined": "string or null",
+                                                        "address": "string or null",
+                                                        "contact": "string or null",
+                                                        "other_ids": "string or null",
+                                                },
+                                                "line_items": [
+                                                        {
+                                                                "sno": "string or null",
+                                                                "description": "string as written",
+                                                                "quantity": "string or null",
+                                                                "rate": "string or null",
+                                                                "amount": "string or null",
+                                                        }
+                                                ],
+                                                "financials": {
+                                                        "subtotal": "string or null",
+                                                        "discount": "string or null",
+                                                        "vat_tax": "string or null",
+                                                        "grand_total": "string or null",
+                                                        "amount_in_words": "string or null",
+                                                        "balance": "string or null",
+                                                },
+                                                "handwritten_or_extra_text": "string or null",
+                                                "raw_notes": "any additional observations without inventing data",
+                                        }
+                                ),
+                        },
         )
         logger.info(
             "Remote OCR response received: status=%d elapsed_ms=%.1f response_bytes=%d",
