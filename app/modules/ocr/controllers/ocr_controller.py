@@ -81,7 +81,7 @@ async def upload_ocr_documents(
     background_tasks: BackgroundTasks,
     files: Optional[list[UploadFile]] = File(None, description="One or more PDF/image files"),
     file: Optional[UploadFile] = File(None, description="Single-file alias for `files`"),
-    entity_type: str = Form("hospital_bill"),
+    entity_type: str = Form(..., description="Document type, e.g. hospital_bill or auto"),
     sync: bool = Form(True),
     reprocess: bool = Form(False),
     tenant_service_id: Optional[UUID] = Form(None),
@@ -134,6 +134,8 @@ async def upload_ocr_documents(
             tenant_service_id=tenant_service_id,
             reprocess=reprocess,
         )
+    except ValueError as exc:
+        raise _error(str(exc), exc) from exc
     except Exception as exc:  # noqa: BLE001 - report, never leak a stack trace
         logger.exception("OCR upload failed")
         raise HTTPException(
@@ -211,7 +213,10 @@ async def list_profiles(
     entity_type: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[list[OCRProfileResponse]]:
-    profiles = await OcrService(db).list_profiles(entity_type)
+    try:
+        profiles = await OcrService(db).list_profiles(entity_type)
+    except ValueError as exc:
+        raise _error(str(exc), exc) from exc
     return ApiResponse(success=True, message="Profiles retrieved", data=profiles)
 
 
@@ -224,7 +229,10 @@ async def get_profile(
     entity_type: str,
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[OCRProfileResponse]:
-    profile = await OcrService(db).get_profile(entity_type)
+    try:
+        profile = await OcrService(db).get_profile(entity_type)
+    except ValueError as exc:
+        raise _error(str(exc), exc) from exc
     if profile is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -243,7 +251,10 @@ async def update_profile(
     request: OCRProfileUpdateRequest,
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[OCRProfileResponse]:
-    profile = await OcrService(db).update_profile(profile_id, request)
+    try:
+        profile = await OcrService(db).update_profile(profile_id, request)
+    except ValueError as exc:
+        raise _error(str(exc), exc) from exc
     if profile is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
     return ApiResponse(success=True, message="Profile updated", data=profile)
@@ -364,7 +375,10 @@ async def correct_ocr_fields(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="No fields supplied"
         )
-    result = await OcrService(db).update_fields(result_id, request.fields, request.note)
+    try:
+        result = await OcrService(db).update_fields(result_id, request.fields, request.note)
+    except ValueError as exc:
+        raise _error(str(exc), exc) from exc
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OCR result not found")
     return ApiResponse(success=True, message="Fields updated", data=result)

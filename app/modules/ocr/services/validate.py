@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from app.core.config import settings
@@ -267,3 +267,311 @@ def validate(
         [name for name in REQUIRED_FIELDS if outcome.field_confidence.get(name, 0) > 0]
     )
     return outcome
+
+
+# ---------------------------------------------------------------------------
+# Canonical nested-document validation (all entity types / remote engine)
+# ---------------------------------------------------------------------------
+
+def _parse_date_any(value: Any) -> date | None:
+    if not value:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%d-%m-%Y", "%d/%m/%Y", "%Y.%m.%d", "%Y%m%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _flatten_present(doc: Any) -> dict[str, Any]:
+    from app.modules.ocr.services.document_schema import flatten_document
+
+    flat = flatten_document(doc)
+    return {
+        path: value
+        for path, value in flat.items()
+        if value not in (None, "", []) and not isinstance(value, (dict,))
+    }
+
+
+def validate_document(
+    doc: dict[str, Any],
+    *,
+    entity_type: str,
+    field_confidence: dict[str, float] | None = None,
+    default_confidence: float | None = None,
+    page_flags: list[dict[str, Any]] | None = None,
+    requested_entity_type: str | None = None,
+) -> ValidationOutcome:
+    """Validate and score a canonical nested document.
+
+    ``field_confidence`` is keyed by dotted canonical path (including list
+    indexes, e.g. ``line_items.0.amount``).  Unknown/missing paths get 0.0.
+    """
+    from app.modules.ocr.services.document_schema import (
+        LIST_ITEM_FIELDS,
+        MONEY_FIELDS as CANON_MONEY_FIELDS,
+        required_paths,
+    )
+
+    outcome = ValidationOutcome()
+    if field_confidence is None:
+        field_confidence = {}
+    default_conf = (
+        float(default_confidence)
+        if default_confidence is not None
+        else float(getattr(settings, "OCR_REMOTE_FIELD_CONFIDENCE", 0.8))
+    )
+
+    if page_flags:
+        for flag in page_flags:
+            if not isinstance(flag, dict):
+                continue
+            code = str(flag.get("code") or "page_issue")
+            detail = str(flag.get("detail") or code)
+            fields = flag.get("fields") if isinstance(flag.get("fields"), list) else []
+            outcome.flags.append({"code": code, "detail": detail, "fields": fields})
+            outcome.needs_review = True
+
+    requested = requested_entity_type or entity_type
+    detected = doc.get("document_type")
+    if requested and requested != "auto" and detected and detected != requested:
+        outcome.flag(
+            "document_type_mismatch",
+            f"Requested '{requested}' but remote detected '{detected}'",
+            ["document_type"],
+        )
+
+    # ---------------- required ----------------
+    missing = []
+    for path in required_paths(entity_type):
+        cur: Any = doc
+        for part in path.split("."):
+            if isinstance(cur, dict):
+                cur = cur.get(part)
+            elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+                cur = cur[int(part)]
+            else:
+                cur = None
+            if cur is None:
+                break
+        if cur in (None, "", []):
+            missing.append(path)
+    if missing:
+        outcome.flag("missing_fields", f"Missing: {', '.join(missing)}", missing)
+
+    # ---------------- arithmetic / financials ----------------
+    financials = doc.get("financials") or {}
+    line_items = doc.get("line_items") or []
+    subtotal = financials.get("subtotal")
+    discount = financials.get("discount") or 0
+    vat = financials.get("vat_tax") or 0
+    total = financials.get("grand_total")
+    taxable = financials.get("taxable")
+
+    item_amounts = [
+        (idx, item.get("amount"))
+        for idx, item in enumerate(line_items)
+        if isinstance(item, dict) and isinstance(item.get("amount"), (int, float))
+    ]
+    if item_amounts and isinstance(subtotal, (int, float)):
+        item_sum = sum(float(v) for _, v in item_amounts)
+        outcome.checks["line_sum"] = {"items_total": item_sum, "subtotal": subtotal}
+        if item_sum and not _close(item_sum, float(subtotal)):
+            outcome.flag(
+                "sum_mismatch",
+                f"line_items sum {item_sum:.2f} != subtotal {float(subtotal):.2f}",
+                ["financials.subtotal"],
+            )
+    if isinstance(total, (int, float)) and isinstance(subtotal, (int, float)):
+        expected = float(subtotal) - float(discount) + float(vat)
+        outcome.checks["total_math"] = {"expected": round(expected, 2), "grand_total": total}
+        if not _close(expected, float(total)):
+            outcome.flag(
+                "total_mismatch",
+                f"subtotal - discount + vat_tax = {expected:.2f} but grand_total = {float(total):.2f}",
+                ["financials.grand_total"],
+            )
+    if isinstance(vat, (int, float)) and isinstance(taxable, (int, float)) and taxable:
+        expected_vat = float(taxable) * VAT_RATE
+        outcome.checks["vat_rate"] = {"expected": round(expected_vat, 2), "vat_tax": vat}
+        if abs(expected_vat - float(vat)) > max(2.0, expected_vat * 0.02):
+            outcome.flag(
+                "vat_mismatch",
+                f"13% of {taxable} = {expected_vat:.2f} but vat_tax = {vat}",
+                ["financials.vat_tax", "financials.taxable"],
+            )
+    if financials.get("amount_in_words") and isinstance(total, (int, float)):
+        parsed_words = words_to_number(str(financials["amount_in_words"]))
+        outcome.checks["in_words"] = {"parsed": parsed_words, "grand_total": total}
+        if parsed_words is not None and not _close(parsed_words, float(total), tolerance=1.0):
+            outcome.flag(
+                "words_mismatch",
+                f"amount in words ({parsed_words:.2f}) != grand_total ({float(total):.2f})",
+                ["financials.amount_in_words", "financials.grand_total"],
+            )
+
+    # ---------------- dates ----------------
+    date_paths = [
+        ("bill.date_ad", True),
+        ("bill.date", False),
+        ("bill.date_bs", "bs"),
+        ("clinical.admission_date", False),
+        ("clinical.discharge_date", False),
+        ("clinical.admission_time", False),
+        ("clinical.discharge_time", False),
+    ]
+    for path, mode in date_paths:
+        value = _get_doc_path(doc, path)
+        if not value:
+            continue
+        if mode is True:
+            parsed = _parse_date_any(value)
+            if parsed is None:
+                outcome.flag("date_parse_error", f"{path} is not a valid date: {value}", [path])
+                continue
+            today = date.today()
+            if parsed > today + timedelta(days=MAX_FUTURE_DAYS):
+                outcome.flag("date_out_of_range", f"{path} is in the future: {value}", [path])
+            else:
+                try:
+                    cutoff = today.replace(year=today.year - MAX_PAST_YEARS)
+                    if parsed < cutoff:
+                        outcome.flag(
+                            "date_out_of_range",
+                            f"{path} is more than {MAX_PAST_YEARS}y old: {value}",
+                            [path],
+                        )
+                except ValueError:
+                    pass
+        elif mode == "bs":
+            text = str(value).strip()
+            match = re.fullmatch(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})", text)
+            if not match:
+                outcome.flag(
+                    "date_parse_error",
+                    f"{path} is not a valid BS date (YYYY-MM-DD): {value}",
+                    [path],
+                )
+            elif not (1975 <= int(match.group(1)) <= 2100):
+                outcome.flag("date_out_of_range", f"{path} outside BS range: {value}", [path])
+        else:
+            # date/time as written: validate only when it clearly looks like a full date.
+            text = str(value).strip()
+            if re.search(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}", text):
+                parsed = _parse_date_any(text[:10])
+                if parsed is None:
+                    outcome.flag("date_parse_error", f"{path} is not a valid date: {value}", [path])
+
+    ad_date = _get_doc_path(doc, "bill.date_ad")
+    bs_date = _get_doc_path(doc, "bill.date_bs")
+    if ad_date and bs_date:
+        try:
+            from nepali_datetime import date as NepaliDate
+
+            bs_year, bs_month, bs_day = re.split(r"[-/]", str(bs_date))
+            converted = NepaliDate(int(bs_year), int(bs_month), int(bs_day)).to_datetime_date()
+            parsed_ad = _parse_date_any(ad_date)
+            if parsed_ad and converted != parsed_ad:
+                outcome.flag(
+                    "date_calendar_mismatch",
+                    f"BS {bs_date} -> {converted.isoformat()} != AD {ad_date}",
+                    ["bill.date_ad", "bill.date_bs"],
+                )
+        except Exception:
+            pass
+
+    # ---------------- identifiers / demographics ----------------
+    pan = _get_doc_path(doc, "facility.pan_vat_registration")
+    if pan and not re.fullmatch(r"\d{9}", str(pan).strip()):
+        outcome.flag(
+            "pan_format",
+            f"PAN/VAT '{pan}' is not 9 digits",
+            ["facility.pan_vat_registration"],
+        )
+    contact = _get_doc_path(doc, "patient.contact") or _get_doc_path(doc, "facility.phone")
+    if contact and not re.fullmatch(r"\+?[\d\s-]{7,18}", str(contact).strip()):
+        outcome.flag("contact_format", f"contact '{contact}' is not phone-like", ["patient.contact"])
+    age = _get_doc_path(doc, "patient.age")
+    age_num = None
+    if age not in (None, ""):
+        from app.modules.ocr.services.document_schema import parse_number
+
+        age_num = parse_number(age)
+    if isinstance(age_num, (int, float)) and not (0 <= float(age_num) <= 120):
+        outcome.flag("age_out_of_range", f"age {age} outside 0-120", ["patient.age"])
+    sex = _get_doc_path(doc, "patient.sex")
+    if sex and str(sex).strip().lower() not in {
+        "m", "f", "o", "male", "female", "other", "unknown", "purush", "mahila", "पुरुष", "महिला",
+    }:
+        # Informational only for unusual local spellings; still useful review signal.
+        outcome.flag("sex_format", f"Unrecognised sex value: {sex}", ["patient.sex"])
+
+    # negative amounts
+    for key in CANON_MONEY_FIELDS:
+        value = financials.get(key)
+        if isinstance(value, (int, float)) and float(value) < 0:
+            outcome.flag("negative_amount", f"financials.{key} is negative ({value})", [f"financials.{key}"])
+    for list_name in ("line_items", "medications", "procedures"):
+        for idx, item in enumerate(doc.get(list_name) or []):
+            if not isinstance(item, dict):
+                continue
+            for key in ("amount", "rate", "quantity"):
+                value = item.get(key)
+                if isinstance(value, (int, float)) and float(value) < 0:
+                    outcome.flag(
+                        "negative_amount",
+                        f"{list_name}.{idx}.{key} is negative ({value})",
+                        [f"{list_name}.{idx}.{key}"],
+                    )
+
+    # ---------------- confidence ----------------
+    flat_present = _flatten_present(doc)
+    for path, value in flat_present.items():
+        if path in field_confidence:
+            conf = float(field_confidence[path] or 0.0)
+        else:
+            conf = default_conf
+        outcome.field_confidence[path] = round(min(1.0, max(0.0, conf)), 4)
+    present_values = [c for c in outcome.field_confidence.values() if c > 0]
+    outcome.overall_confidence = (
+        round(sum(present_values) / len(present_values), 4) if present_values else 0.0
+    )
+
+    threshold = float(getattr(settings, "OCR_CONFIDENCE_THRESHOLD", 0.7))
+    low_conf = [
+        path for path in required_paths(entity_type)
+        if 0 < outcome.field_confidence.get(path, 0) < threshold
+    ]
+    if low_conf:
+        outcome.flag("low_confidence", f"Low confidence: {', '.join(low_conf)}", low_conf)
+
+    auto_accept = (
+        bool(getattr(settings, "OCR_AUTO_ACCEPT", False))
+        and not outcome.flags
+        and outcome.overall_confidence is not None
+        and outcome.overall_confidence >= threshold
+    )
+    outcome.needs_review = not auto_accept
+    outcome.is_valid = not any(
+        f for f in outcome.flags if f.get("code") not in {"missing_fields", "low_confidence"}
+    )
+    return outcome
+
+
+def _get_doc_path(doc: dict[str, Any], path: str) -> Any:
+    cur: Any = doc
+    for part in path.split("."):
+        if isinstance(cur, dict):
+            cur = cur.get(part)
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
+        else:
+            return None
+        if cur is None:
+            return None
+    return cur

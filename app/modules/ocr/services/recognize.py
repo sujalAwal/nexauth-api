@@ -15,7 +15,6 @@ re-extract without paying for OCR again.
 from __future__ import annotations
 
 import io
-import json
 import logging
 import threading
 import time
@@ -23,10 +22,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import cv2
-import httpx
 import numpy as np
 
 from app.core.config import settings
+from app.modules.ocr.services.preprocess import prepare_image, prepare_raster
 
 logger = logging.getLogger(__name__)
 
@@ -346,140 +345,22 @@ def _run_tesseract(img: np.ndarray) -> list[Token]:
     return tokens
 
 
-def _get_remote_client() -> httpx.Client:
-    """Build the synchronous HTTP client used by the remote OCR adapter."""
-    base_url = settings.OCR_REMOTE_URL.strip().rstrip("/")
-    token = settings.OCR_REMOTE_TOKEN.strip()
-    if not base_url:
-        raise ValueError("OCR_REMOTE_URL must be set when OCR_ENGINE=remote")
-    if not token:
-        raise ValueError("OCR_REMOTE_TOKEN must be set when OCR_ENGINE=remote")
-
-    return httpx.Client(
-        base_url=base_url,
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=httpx.Timeout(settings.OCR_REMOTE_TIMEOUT_SECONDS),
-        follow_redirects=True,
-    )
-
-
-def _run_remote(img: np.ndarray) -> list[Token]:
-    """Send one image to the remote OCR service and normalize its tokens.
-
-    The service contract uses pixel-space ``bbox`` values in the coordinate
-    system of the submitted image, matching the local OCR engine adapters.
-    """
-    ok, encoded = cv2.imencode(".png", img)
-    if not ok:
-        raise ValueError("Unable to encode image for remote OCR")
-
-    with _get_remote_client() as client:
-        response = client.post(
-            "/v1/extract",
-            files={"file": ("page.png", encoded.tobytes(), "image/png")},
-                        data={
-                                "lang": settings.OCR_LANG,
-                                "fields": json.dumps(
-                                        {
-                                                "document_type": "string or null",
-                                                "facility": {
-                                                        "name": "string or null",
-                                                        "address": "string or null",
-                                                        "phone": "string or null",
-                                                        "pan_vat_registration": "string or null",
-                                                        "other_header_text": "string or null",
-                                                },
-                                                "bill": {
-                                                        "number": "string or null",
-                                                        "date": "string as written or null",
-                                                        "date_bs": "string or null",
-                                                        "time": "string or null",
-                                                        "encounter_or_patient_id": "string or null",
-                                                        "claim_or_insurance_ref": "string or null",
-                                                        "payment_mode": "string or null",
-                                                },
-                                                "patient": {
-                                                        "name": "string or null",
-                                                        "age": "string or null",
-                                                        "sex": "string or null",
-                                                        "age_sex_combined": "string or null",
-                                                        "address": "string or null",
-                                                        "contact": "string or null",
-                                                        "other_ids": "string or null",
-                                                },
-                                                "line_items": [
-                                                        {
-                                                                "sno": "string or null",
-                                                                "description": "string as written",
-                                                                "quantity": "string or null",
-                                                                "rate": "string or null",
-                                                                "amount": "string or null",
-                                                        }
-                                                ],
-                                                "financials": {
-                                                        "subtotal": "string or null",
-                                                        "discount": "string or null",
-                                                        "vat_tax": "string or null",
-                                                        "grand_total": "string or null",
-                                                        "amount_in_words": "string or null",
-                                                        "balance": "string or null",
-                                                },
-                                                "handwritten_or_extra_text": "string or null",
-                                                "raw_notes": "any additional observations without inventing data",
-                                        }
-                                ),
-                        },
-        )
-        logger.info(
-            "Remote OCR response received: status=%d elapsed_ms=%.1f response_bytes=%d",
-            response.status_code,
-            response.elapsed.total_seconds() * 1000,
-            len(response.content),
-        )
-        response.raise_for_status()
-        payload = response.json()
-
-    if not isinstance(payload, dict) or not isinstance(payload.get("tokens"), list):
-        logger.warning(
-            "Remote OCR returned an invalid response: status=%d response_type=%s",
-            response.status_code,
-            type(payload).__name__,
-        )
-        raise ValueError("Remote OCR response must contain a 'tokens' list")
-
-    logger.debug("Remote OCR response parsed: token_count=%d", len(payload["tokens"]))
-    tokens: list[Token] = []
-    for item in payload["tokens"]:
-        if not isinstance(item, dict):
-            raise ValueError("Remote OCR token entries must be objects")
-        text = str(item.get("text", ""))
-        bbox = item.get("bbox")
-        if not text.strip() or not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
-            continue
-        tokens.append(
-            Token(
-                text=text,
-                bbox=[float(value) for value in bbox],
-                conf=float(item.get("conf", 0.0)),
-                source="ocr",
-            )
-        )
-    return tokens
-
-
 def _ocr_image(img: np.ndarray) -> tuple[list[Token], str]:
     """Try engines in order; return tokens + engine name that produced them."""
     order = ["paddle", "rapidocr", "tesseract"]
     forced = (settings.OCR_ENGINE or "auto").strip().lower()
+    if forced == "remote":
+        raise ValueError(
+            "OCR_ENGINE=remote is handled by remote_extract (field extraction); "
+            "it cannot be used as a token OCR engine"
+        )
     if forced != "auto":
         order = [forced]
 
     errors: list[str] = []
     for name in order:
         try:
-            if name == "remote":
-                tokens = _run_remote(img)
-            elif name == "paddle":
+            if name == "paddle":
                 tokens = _run_paddle(img)
             elif name == "rapidocr":
                 tokens = _run_rapidocr(img)
@@ -495,8 +376,6 @@ def _ocr_image(img: np.ndarray) -> tuple[list[Token], str]:
         except Exception as exc:  # engine crash must not kill the document
             logger.warning("OCR engine %s failed: %s", name, exc)
             errors.append(f"{name}: {type(exc).__name__}")
-            if name == "remote" and forced == "remote":
-                raise ValueError(f"Remote OCR request failed: {exc}") from exc
     logger.warning("All OCR engines failed: %s", "; ".join(errors))
     return [], "none"
 
@@ -506,33 +385,9 @@ def _ocr_image(img: np.ndarray) -> tuple[list[Token], str]:
 # ---------------------------------------------------------------------------
 
 def decode_image(data: bytes) -> np.ndarray:
-    nparr = np.frombuffer(data, np.uint8)
-    img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-    if img is None:
-        raise ValueError("Unable to decode image data")
-    return img
+    from app.modules.ocr.services.preprocess import decode_image as _decode
 
-
-def _light_enhance(img: np.ndarray) -> np.ndarray:
-    """Very light contrast normalisation only.
-
-    Heavy cleanup (deskew/blur/binarize) costs CPU and frequently makes small
-    print worse. The OCR engine already handles orientation.
-    """
-    if img.ndim == 3 and img.shape[2] == 3:
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    else:
-        gray = img
-    if float(gray.mean()) > 235:  # already clean, skip CLAHE
-        return img
-    try:
-        lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
-        l_channel, a_ch, b_ch = cv2.split(lab)
-        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-        merged = cv2.merge([clahe.apply(l_channel), a_ch, b_ch])
-        return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
-    except cv2.error:
-        return img
+    return _decode(data)
 
 
 def _pdf_text_tokens(page: Any) -> tuple[list[Token], float, float]:
@@ -624,7 +479,12 @@ def recognize(
                     img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
                 else:
                     img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
-                tokens, engine_used = _ocr_image(_light_enhance(img))
+                try:
+                    prepared = prepare_raster(img)
+                    prepared_img = prepared.image
+                except Exception:
+                    prepared_img = img
+                tokens, engine_used = _ocr_image(prepared_img)
                 pages.append(
                     PageArtifact(
                         page_no,
@@ -641,9 +501,13 @@ def recognize(
             doc.close()
     else:
         t0 = time.perf_counter()
-        img = decode_image(data)
+        try:
+            prepared = prepare_image(data)
+            img = prepared.image
+        except Exception as exc:
+            raise ValueError(f"Unable to decode image: {exc}") from exc
         h, w = img.shape[:2]
-        tokens, engine_used = _ocr_image(_light_enhance(img))
+        tokens, engine_used = _ocr_image(img)
         pages.append(
             PageArtifact(0, float(w), float(h), tokens, "ocr", lines_to_text(build_lines(tokens)))
         )
@@ -670,3 +534,63 @@ def _usable_text(text: str, min_chars: int = 20) -> bool:
     ratio = len(alpha_lines) / len(lines)
     stripped = "".join(text.split())
     return ratio > 0.6 and len(stripped) > min_chars
+
+
+# ---------------------------------------------------------------------------
+# Remote engine input planner
+# ---------------------------------------------------------------------------
+
+@dataclass
+class RemotePdfPlan:
+    text_pages: list[PageArtifact] = field(default_factory=list)
+    raster_pages: list[tuple[int, np.ndarray, float, float]] = field(default_factory=list)
+    page_count: int = 0
+    truncated: bool = False
+
+
+def plan_remote_pdf(
+    data: bytes,
+    *,
+    max_pages: int | None = None,
+    dpi: int | None = None,
+) -> RemotePdfPlan:
+    """Classify PDF pages as digital text pages vs raster pages for remote.
+
+    Digital pages are extracted locally with exact text (no remote call);
+    scanned pages are returned as raster images for preprocessing + upload.
+    """
+    max_pages = max_pages or settings.OCR_MAX_PAGES
+    dpi = dpi or settings.OCR_DPI
+    plan = RemotePdfPlan()
+    try:
+        import pymupdf
+    except ImportError:  # pragma: no cover
+        import fitz as pymupdf  # type: ignore
+
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    try:
+        if doc.needs_pass:
+            raise ValueError("PDF is password protected")
+        plan.page_count = doc.page_count
+        for page_no in range(min(doc.page_count, max_pages)):
+            page = doc.load_page(page_no)
+            tokens, width, height = _pdf_text_tokens(page)
+            text = lines_to_text(build_lines(tokens))
+            if tokens and _usable_text(text):
+                plan.text_pages.append(
+                    PageArtifact(page_no, width, height, tokens, "pdf_text", text)
+                )
+                continue
+            pix = page.get_pixmap(dpi=dpi)
+            img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+            if pix.n == 4:
+                img = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
+            elif pix.n == 3:
+                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+            else:
+                img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+            plan.raster_pages.append((page_no, img, float(pix.width), float(pix.height)))
+        plan.truncated = doc.page_count > max_pages
+    finally:
+        doc.close()
+    return plan

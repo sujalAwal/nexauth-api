@@ -100,6 +100,22 @@ class Settings(BaseSettings):
     OCR_REMOTE_URL: str = ""              # Public base URL of the remote OCR service
     OCR_REMOTE_TOKEN: str = ""            # Shared bearer token for the remote OCR service
     OCR_REMOTE_TIMEOUT_SECONDS: int = 180  # Includes upload and inference time
+    OCR_REMOTE_MAX_RETRIES: int = 2         # retries for 429/5xx/timeouts
+    OCR_REMOTE_FIELD_CONFIDENCE: float = 0.80  # default per-field confidence for remote
+    OCR_REMOTE_MAX_EDGE: int = 2400         # resize before upload (px, long edge)
+    OCR_REMOTE_IMAGE_FORMAT: str = "jpeg"   # jpeg | png
+    OCR_REMOTE_JPEG_QUALITY: int = 90
+    OCR_REMOTE_MAX_IMAGE_MB: float = 5.0    # per uploaded page
+    # Image preprocessing (see services/preprocess.py)
+    OCR_PREPROCESS_MAX_PIXELS: int = 50_000_000
+    OCR_PREPROCESS_MIN_SIDE: int = 80
+    OCR_PREPROCESS_AUTO_ORIENT: bool = True
+    OCR_PREPROCESS_DESKEW: bool = True
+    OCR_PREPROCESS_UPSCALE_BELOW: int = 1000
+    OCR_PREPROCESS_BLUR_THRESHOLD: float = 45.0
+    OCR_PREPROCESS_MIN_BRIGHTNESS: float = 25.0
+    OCR_PREPROCESS_MAX_GLARE: float = 0.12
+    OCR_PREPROCESS_MAX_SHADOW_DELTA: float = 70.0
     OCR_DPI: int = 300                   # rasterization DPI for scanned PDF pages
     OCR_MAX_PAGES: int = 10              # per document; extra pages are dropped
     OCR_MAX_FILES: int = 20              # per batch request

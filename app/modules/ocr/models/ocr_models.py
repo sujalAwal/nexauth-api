@@ -79,6 +79,8 @@ class OcrProfile(Base):
     table_header_tokens: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     required_fields: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     arithmetic_rules: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Per-entity remote extraction template (see services/document_schema.py).
+    remote_schema: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     # TODO: add ForeignKey("<tenant_services_table>.id") once the table name is known.
     tenant_service_id: Mapped[uuid.UUID | None] = mapped_column(

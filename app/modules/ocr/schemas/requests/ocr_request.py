@@ -57,6 +57,10 @@ class OCRProfileCreateRequest(BaseModel):
     arithmetic_rules: Any = Field(
         default_factory=dict, description="Arithmetic checks for this document type"
     )
+    remote_schema: Optional[Any] = Field(
+        None,
+        description="Optional canonical template for the remote extraction service; defaults to the entity schema",
+    )
     tenant_service_id: Optional[UUID] = Field(
         None, description="Optional tenantServiceId scope (null = global scope)"
     )
@@ -72,6 +76,7 @@ class OCRProfileUpdateRequest(BaseModel):
     issuer_signature: Optional[Any] = None
     table_header_tokens: Optional[Any] = None
     arithmetic_rules: Optional[Any] = None
+    remote_schema: Optional[Any] = None
     is_active: Optional[bool] = None
 
 

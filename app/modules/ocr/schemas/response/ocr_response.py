@@ -28,6 +28,7 @@ class OCRResultItem(BaseModel):
     id: str
     document_id: str
     entity_type: str
+    doc_type: Optional[str] = None
     source_file: str
     issuer_name: Optional[str] = None
     patient_name: Optional[str] = None
@@ -43,9 +44,11 @@ class OCRResultItem(BaseModel):
 
 class OCRResultDetailResponse(OCRResultItem):
     """Full detail for one document, including the review trail."""
-    extracted_fields: Dict[str, Optional[Any]] = Field(default_factory=dict)
+    extracted_fields: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Nested canonical document; list data lives in line_items/medications/procedures/progress_notes",
+    )
     field_confidence: Dict[str, float] = Field(default_factory=dict)
-    items: List[Dict[str, Any]] = Field(default_factory=list)
     reviewed_fields: Dict[str, Any] = Field(default_factory=dict)
     review_note: Optional[str] = None
     extraction_version: Optional[str] = None
@@ -115,6 +118,7 @@ class OCRProfileResponse(BaseModel):
     active_fields: List[str] = Field(default_factory=list)
     field_patterns: Dict[str, Any] = Field(default_factory=dict)
     required_fields: List[str] = Field(default_factory=list)
+    remote_schema: Optional[Dict[str, Any]] = None
     version: int = 1
     tenant_service_id: Optional[UUID] = None
     is_active: bool = True
