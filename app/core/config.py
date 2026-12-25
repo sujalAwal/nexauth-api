@@ -100,7 +100,7 @@ class Settings(BaseSettings):
     OCR_REMOTE_URL: str = ""              # Public base URL of the remote OCR service
     OCR_REMOTE_TOKEN: str = ""            # Shared bearer token for the remote OCR service
     OCR_REMOTE_TIMEOUT_SECONDS: int = 180  # Includes upload and inference time
-    OCR_REMOTE_MAX_RETRIES: int = 2         # retries for 429/5xx/timeouts
+    OCR_REMOTE_MAX_RETRIES: int = 1         # retries for 429/5xx/timeouts
     OCR_REMOTE_FIELD_CONFIDENCE: float = 0.80  # default per-field confidence for remote
     OCR_REMOTE_MAX_EDGE: int = 2400         # resize before upload (px, long edge)
     OCR_REMOTE_IMAGE_FORMAT: str = "jpeg"   # jpeg | png

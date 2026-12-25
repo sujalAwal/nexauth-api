@@ -42,8 +42,6 @@ BILL_FIELDS = [
     "date_ad",
     "time",
     "encounter_or_patient_id",
-    "claim_or_insurance_ref",
-    "payment_mode",
 ]
 
 PATIENT_FIELDS = [
@@ -53,11 +51,8 @@ PATIENT_FIELDS = [
     "age_sex_combined",
     "address",
     "contact",
-    "other_ids",
     "patient_type",
     "scheme",
-    "policy_no",
-    "claim_no",
 ]
 
 CLINICAL_FIELDS = [
@@ -65,8 +60,8 @@ CLINICAL_FIELDS = [
     "doctor_name",
     "doctor_qualification",
     "doctor_nmc_number",
-    "doctor_signature_present",
-    "doctor_stamp_present",
+    # "doctor_signature_present",
+    # "doctor_stamp_present",
     "admission_date",
     "admission_time",
     "admission_mode",
@@ -113,25 +108,21 @@ FINANCIAL_FIELDS = [
     "discount",
     "vat_tax",
     "taxable",
-    "insurance_amount",
-    "patient_paid",
+    # "insurance_amount",
+    # "patient_paid",
     "grand_total",
     "amount_in_words",
-    "balance",
+    # "balance",
     "currency",
 ]
 
 LINE_ITEM_FIELDS = [
     "sno",
-    "hs_code",
     "description",
     "quantity",
     "rate",
     "amount",
-    "batch",
     "expiry",
-    "category_hint",
-    "as_written",
 ]
 
 MEDICATION_FIELDS = [
@@ -182,10 +173,10 @@ MONEY_FIELDS = {
     "discount",
     "vat_tax",
     "taxable",
-    "insurance_amount",
-    "patient_paid",
+    # "insurance_amount",
+    # "patient_paid",
     "grand_total",
-    "balance",
+    # "balance",
 }
 
 NUMERIC_ITEM_FIELDS = {"quantity", "rate", "amount"}
@@ -216,7 +207,6 @@ def default_document(document_type: str | None = None) -> dict[str, Any]:
         "procedures": [],
         "progress_notes": [],
         "financials": {name: None for name in FINANCIAL_FIELDS},
-        "signatures_stamps": None,
         "handwritten_or_extra_text": None,
         "raw_notes": None,
     }
@@ -247,7 +237,6 @@ _BASE_SECTIONS = {
         "age_sex_combined",
         "address",
         "contact",
-        "other_ids",
     ],
     "clinical": [
         "department",
@@ -263,11 +252,11 @@ _BASE_SECTIONS = {
         "subtotal",
         "discount",
         "vat_tax",
-        "insurance_amount",
-        "patient_paid",
+        # "insurance_amount",
+        # "patient_paid",
         "grand_total",
         "amount_in_words",
-        "balance",
+        # "balance",
     ],
     "signatures_stamps": True,
     "handwritten_or_extra_text": True,

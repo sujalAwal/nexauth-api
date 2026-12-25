@@ -173,7 +173,7 @@ async def _post_with_retries(
     files: list[tuple[str, tuple[str, bytes, str]]] | dict[str, tuple[str, bytes, str]],
     page_label: str,
 ) -> dict[str, Any]:
-    attempts = max(1, int(getattr(settings, "OCR_REMOTE_MAX_RETRIES", 2)) + 1)
+    attempts = max(1, int(getattr(settings, "OCR_REMOTE_MAX_RETRIES", 1)) + 1)
     request_id = uuid.uuid4()
     headers = _headers()
     headers["X-Request-ID"] = str(request_id)

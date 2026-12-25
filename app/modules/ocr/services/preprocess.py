@@ -220,7 +220,12 @@ def _ocr_orientation_score(img: np.ndarray, rotation: int) -> tuple[float, int]:
         result, _ = engine(candidate)
         if not result:
             return 0.0, 0
-        scores = [float(item[2]) for item in result if str(item[1]).strip()]
+        # count only horizontal text boxes, so sideways angles score low
+        scores = [
+            float(item[2]) for item in result
+            if str(item[1]).strip()
+            and math.dist(item[0][0], item[0][1]) >= math.dist(item[0][0], item[0][3])
+        ]
         if not scores:
             return 0.0, 0
         # Favour more recognised text and higher confidence.
@@ -442,8 +447,9 @@ def _run_pipeline(
     flags = _quality_flags(metrics)
     metadata["quality"] = metrics
 
-    img, crop_flags = _crop_document(img, metadata)
-    flags.extend(crop_flags)
+    if getattr(settings, "OCR_PREPROCESS_AUTO_CROP", False):
+        img, crop_flags = _crop_document(img, metadata)
+        flags.extend(crop_flags)
     img = _deskew(img, metadata)
     metrics_after = _quality_metrics(img)
     img = _enhance(img, metrics_after, metadata)

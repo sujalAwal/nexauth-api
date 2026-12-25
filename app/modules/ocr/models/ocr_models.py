@@ -24,6 +24,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 from uuid_extensions import uuid7  # pip package: "uuid7" (declare in requirements)
 
+from app.utils.models.mixin.soft_delete import SoftDeleteMixin
+
 
 NULL_SCOPE_UUID = "00000000-0000-0000-0000-000000000000"
 
@@ -62,7 +64,7 @@ class OcrJobStatus(str, enum.Enum):
 # OcrProfile - defines which of the 14 fields are relevant for a given entity
 # type and the label-extraction rules (regex patterns, order, etc.).
 # ---------------------------------------------------------------------------
-class OcrProfile(Base):
+class OcrProfile(Base, SoftDeleteMixin):
     __tablename__ = "ocr_profiles"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -114,7 +116,7 @@ Index(
 # ---------------------------------------------------------------------------
 # OcrResult - stores the extracted data from one OCR run on one document.
 # ---------------------------------------------------------------------------
-class OcrResult(Base):
+class OcrResult(Base, SoftDeleteMixin):
     __tablename__ = "ocr_results"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -201,7 +203,7 @@ Index(
 # ---------------------------------------------------------------------------
 # OcrJob - tracks asynchronous OCR processing jobs.
 # ---------------------------------------------------------------------------
-class OcrJob(Base):
+class OcrJob(Base, SoftDeleteMixin):
     __tablename__ = "ocr_jobs"
 
     id: Mapped[uuid.UUID] = mapped_column(
